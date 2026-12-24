@@ -94,7 +94,7 @@ function create(level,io){ // io: id, post(message), foes() = everybody this bot
     const at=fs.filter(f=>!f.dead).map(f=>{const hd=X(f.x,f.y+f.h-.17,f.z);return{f,hb:[[hd,hd,.145,1],[X(f.x,f.y+f.h-.42,f.z),X(f.x,f.y+.3,f.z),.23,0]],d:0,head:false}});
     for(let i=0;i<w.pellets;i++){const s=(w.pellets>1?w.hip:w.hip*.7)*D*Math.sqrt(Math.random()),a=rnd(0,7),y=b.yaw+Math.cos(a)*s,q=b.pitch+Math.sin(a)*s,d=X(-Math.sin(y)*Math.cos(q),Math.sin(q),-Math.cos(y)*Math.cos(q)),r=W.ray(o.x,o.y,o.z,d.x,d.y,d.z,120);let t=r?r.t:120,hit=null,who=null;
       for(const c of at){const h=View.hitBody(c.hb,o,d,t);if(h){hit=h;t=h.t;who=c}}
-      if(who){who.d+=w.dmg*(1-(1-w.min)*clamp((t-w.near)/(w.far-w.near),0,1))*(hit.head?w.head:1);who.head=who.head||hit.head}
+      if(who){who.d+=hit.head&&w.one||w.dmg*(1-(1-w.min)*clamp((t-w.near)/(w.far-w.near),0,1))*(hit.head?w.head:1);who.head=who.head||hit.head}
       const wall=r&&!who;e.push([r2(o.x+d.x*t),r2(o.y+d.y*t),r2(o.z+d.z*t),wall?r3(r.nx):0,wall?r3(r.ny):0,wall?r3(r.nz):0,wall?r.s.id:-1]);
       if(wall&&r.s.max){r.s.hp-=w.dmg;if(r.s.hp<=0&&!brk.includes(r.s.id))brk.push(r.s.id)}}
     io.post({t:'f',w:id,e});if(brk.length)io.post({t:'b',b:brk});

@@ -4,7 +4,7 @@
 (function(){
 'use strict';
 // browsers may keep files for ten minutes after an update, so an old page can meet these newer scripts: load the page again, once
-const BUILD='6',TALK='2'; // BUILD: which files. TALK: how browsers talk to each other, only raised when older ones would not understand
+const BUILD='7',TALK='2'; // BUILD: which files. TALK: how browsers talk to each other, only raised when older ones would not understand
 try{const k='slipshot-fresh';if(document.documentElement.dataset.v===BUILD)sessionStorage.removeItem(k);else if(!sessionStorage.getItem(k)){sessionStorage.setItem(k,'1');location.reload();return}}catch(e){}
 const M=window.Move,W=window.World,V=window.View,V3=THREE.Vector3;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,t)=>a+(b-a)*t,rad=Math.PI/180,DT=1/120,HP=150,clock=()=>performance.now()/1000;
@@ -200,7 +200,7 @@ function shot(w){me.safe=0;me.ammo[me.w]--;me.lastShot=T;me.flash=.045;eyeAt(o1)
     dirOf(aimY,aimP,d1);const rx=Math.cos(aimY),rz=-Math.sin(aimY),t1=Math.tan(q)*Math.cos(a),t2=Math.tan(q)*Math.sin(a),ux=Math.sin(aimY)*Math.sin(aimP),uy=Math.cos(aimP),uz=Math.cos(aimY)*Math.sin(aimP);d1.x+=rx*t1+ux*t2;d1.y+=uy*t2;d1.z+=rz*t1+uz*t2;d1.normalize();
     const r=W.ray(o1.x,o1.y,o1.z,d1.x,d1.y,d1.z,140);let t=r?r.t:140,h=null,who=null;for(const f of foes){const c=V.hitBody(f.o.hb,o1,d1,t);if(c){h=c;t=c.t;who=f}}
     const e=new V3(o1.x+d1.x*t,o1.y+d1.y*t,o1.z+d1.z*t);
-    if(h){const fall=1-(1-w.min)*clamp((t-w.near)/(w.far-w.near),0,1),c=hits.get(who)||{d:0,head:false};c.d+=w.dmg*fall*(h.head?w.head:1);c.head=c.head||h.head;hits.set(who,c);if(i<4&&!who.safe)V.blood(e,h.head)}
+    if(h){const fall=1-(1-w.min)*clamp((t-w.near)/(w.far-w.near),0,1),c=hits.get(who)||{d:0,head:false};c.d+=h.head&&w.one||w.dmg*fall*(h.head?w.head:1);c.head=c.head||h.head;hits.set(who,c);if(i<4&&!who.safe)V.blood(e,h.head)}
     else if(r){V.impact(e,{x:r.nx,y:r.ny,z:r.nz},r.s);if(r.s.max&&r.s.alive){r.s.hp-=w.dmg;if(r.s.hp<=0){brk.push(r.s.id);breakIds([r.s.id])}}}
     V.trail(from,e,'me');ev.push([r2(e.x),r2(e.y),r2(e.z),h||!r?0:r3(r.nx),h||!r?0:r3(r.ny),h||!r?0:r3(r.nz),h||!r?-1:r.s.id])}
   post({t:'f',w:me.w,e:ev});if(brk.length)post({t:'b',b:brk,r:match.r});
