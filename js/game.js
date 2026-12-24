@@ -4,7 +4,7 @@
 (function(){
 'use strict';
 // browsers may keep files for ten minutes after an update, so an old page can meet these newer scripts: load the page again, once
-const BUILD='3',TALK='2'; // BUILD: which files. TALK: how browsers talk to each other, only raised when older ones would not understandtry{const k='slipshot-fresh';if(document.documentElement.dataset.v===BUILD)sessionStorage.removeItem(k);else if(!sessionStorage.getItem(k)){sessionStorage.setItem(k,'1');location.reload();return}}catch(e){}
+const BUILD='4',TALK='2'; // BUILD: which files. TALK: how browsers talk to each other, only raised when older ones would not understandtry{const k='slipshot-fresh';if(document.documentElement.dataset.v===BUILD)sessionStorage.removeItem(k);else if(!sessionStorage.getItem(k)){sessionStorage.setItem(k,'1');location.reload();return}}catch(e){}
 const M=window.Move,W=window.World,V=window.View,V3=THREE.Vector3;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,t)=>a+(b-a)*t,rad=Math.PI/180,DT=1/120,HP=150,clock=()=>performance.now()/1000;
 const r2=v=>Math.round(v*100)/100,r3=v=>Math.round(v*1000)/1000,wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));

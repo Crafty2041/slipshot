@@ -6,7 +6,7 @@ const MODES={
   duel:{name:'1v1',max:2,per:1,win:5,reveal:45},
   duo:{name:'2v2',max:4,per:2,win:5,reveal:60},
   ffa:{name:'Free-for-all',max:6,per:9,win:20,time:300,back:2.5,safe:1.5}};
-const WAIT=20,COUNT=3.2,END=2.6,TRADE=.25,BOTS=['Rusty','Bolt','Pixel','Moss','Echo','Nova','Biscuit','Turbo'];
+const WAIT=20,COUNT=3.2,END=2.6,TRADE=.25,BOTS=['AI zo','AI Stanky','AI Crafty','AI Crackhead','AI Taught','AI FancyYet','AI Mythical','AI Worth','AI Rusty','AI Bagel','AI Chronix'];
 const known=md=>Object.keys(MODES).includes(md); // not MODES[md]: every object also has a 'constructor'
 // names come from other people: printable, single spaces, 12 characters, and something to see
 const tidy=s=>{const n=Array.from((typeof s==='string'?s:'').replace(/[\p{C}\p{Zl}\p{Zp}]/gu,'').replace(/\s+/g,' ').trim()).slice(0,12).join('').trim();return /[^\s\p{M}\p{DI}\u2800]/u.test(n)?n:''};
@@ -18,7 +18,7 @@ function create(md,change=()=>{}){ // change() is called once after everything t
   const cut=p=>{const i=H.pl.indexOf(p);if(i>=0)H.pl.splice(i,1)};
   const near=()=>{const n=s=>on(s).filter(p=>!p.bot).length;return n(1)>n(0)?1:0};                  // the side with the most people
   const free=bot=>{if(ffa())return 0;const s=bot?1-near():near();return on(s).length<rule().per?s:1-s}; // friends share a team, bots go against them
-  function named(name,p){const taken=n=>H.pl.some(q=>q!==p&&q.name.toLowerCase()===n.toLowerCase());let n=tidy(name)||p.bot&&BOTS.find(b=>!taken(b)),i=1;
+  function named(name,p){const taken=n=>H.pl.some(q=>q!==p&&q.name.toLowerCase()===n.toLowerCase());const left=p.bot?BOTS.filter(b=>!taken(b)):[];let n=tidy(name)||left[Math.random()*left.length|0],i=1;
     if(!n){while(taken('Player '+i))i++;return'Player '+i}
     const b=Array.from(n).slice(0,10).join('').trim();while(taken(n))n=b+' '+ ++i;return n}
   const phase=(ph,tm)=>{H.ph=ph;H.tm=tm;due=0;if(ph==='over')for(const p of H.pl)p.vote=p.bot};
