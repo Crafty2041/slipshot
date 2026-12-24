@@ -4,7 +4,7 @@
 (function(){
 'use strict';
 // browsers may keep files for ten minutes after an update, so an old page can meet these newer scripts: load the page again, once
-const BUILD='5',TALK='2'; // BUILD: which files. TALK: how browsers talk to each other, only raised when older ones would not understand
+const BUILD='6',TALK='2'; // BUILD: which files. TALK: how browsers talk to each other, only raised when older ones would not understand
 try{const k='slipshot-fresh';if(document.documentElement.dataset.v===BUILD)sessionStorage.removeItem(k);else if(!sessionStorage.getItem(k)){sessionStorage.setItem(k,'1');location.reload();return}}catch(e){}
 const M=window.Move,W=window.World,V=window.View,V3=THREE.Vector3;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,t)=>a+(b-a)*t,rad=Math.PI/180,DT=1/120,HP=150,clock=()=>performance.now()/1000;
@@ -12,7 +12,7 @@ const r2=v=>Math.round(v*100)/100,r3=v=>Math.round(v*1000)/1000,wrap=a=>Math.ata
 
 /* ---------- settings ---------- */
 const ACTIONS=[['fwd','Forward','KeyW'],['back','Back','KeyS'],['left','Left','KeyA'],['right','Right','KeyD'],['jump','Jump','Space'],['slide','Slide / crouch','ShiftLeft'],['slide2','Slide (second key)','KeyC'],['dash','Dash','KeyQ'],['hook','Grapple (hold)','KeyE'],['nade','Grenade','KeyG'],['reload','Reload','KeyR'],['fire','Fire','Mouse0'],['ads','Aim down sights','Mouse2'],['w0','Rifle','Digit1'],['w1','SMG','Digit2'],['w2','Shotgun','Digit3'],['w3','Hand cannon','Digit4'],['next','Next gun','WheelDown'],['prev','Previous gun','WheelUp'],['score','Scoreboard (hold)','Tab']];
-const DEF={sens:1.5,adsSens:1,fov:103,vol:60,low:false,full:false,level:'normal',md:'duel',name:'',keys:Object.fromEntries(ACTIONS.map(a=>[a[0],a[2]]))};
+const DEF={sens:1.5,adsSens:1,fov:103,vol:60,low:false,full:false,keep:null,level:'normal',md:'duel',name:'',keys:Object.fromEntries(ACTIONS.map(a=>[a[0],a[2]]))};
 let S={...DEF,keys:{...DEF.keys}};
 try{const s=JSON.parse(localStorage.getItem('slipshot')||'null');if(s){const old=s.keys||{};S={...S,...s,keys:{...S.keys,...old}};for(const a of ACTIONS)if(!(a[0]in old)&&Object.values(old).includes(a[2]))S.keys[a[0]]=''}}catch(e){}
 if(!MODES[S.md])S.md='duel';S.name=Match.tidy(S.name);
@@ -54,10 +54,18 @@ function look(dx,dy){if(me.dead)return;const q=S.sens*.022*rad*(zoomNow()<1?zoom
 addEventListener('mousemove',e=>{if(!locked)return;if(Math.abs(e.movementX)>1500||Math.abs(e.movementY)>1500)return;look(e.movementX,e.movementY)});
 async function lock(){Sfx.start();
   if(S.full&&!document.fullscreenElement)try{await document.documentElement.requestFullscreen();if(navigator.keyboard&&navigator.keyboard.lock)navigator.keyboard.lock().catch(()=>{})}catch(e){}
-  try{const r=canvas.requestPointerLock({unadjustedMovement:true});if(r&&r.then)await r}
+  // With raw movement Chrome only fences the hidden cursor in once. If anything in Windows drops that fence, the cursor wanders to the next screen and a shot clicks there.
+  // Without raw movement Chrome keeps moving the cursor back to the middle, but the Windows mouse speed then counts too
+  try{const r=S.keep?canvas.requestPointerLock():canvas.requestPointerLock({unadjustedMovement:true});if(r&&r.then)await r}
   catch(e){if(e.name==='NotSupportedError')try{const r=canvas.requestPointerLock();if(r&&r.then)await r}catch(q){noLock()}else noLock()}}
 const noLock=()=>{if(mode!=='menu')UI.lockFailed()};
-document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===canvas;held.clear();tap.clear();if(locked){if(mode==='menu'){document.exitPointerLock();return}if(ready)here(true);else begin()}else if(ready)here(false);UI.screens()});
+// The mouse and the focus went at the same moment, and not by Alt+Tab or the Windows key: a shot has clicked on another screen
+let freeT=-1e9,blurT=-1e9,awayT=-1e9;
+addEventListener('keydown',e=>{if(/^(Alt|Meta)/.test(e.code))awayT=performance.now()},true);
+function slipped(){const now=performance.now();if(S.keep!==null||mode==='menu'||!screen.isExtended||now-freeT>400||now-blurT>400||now-awayT<2000)return;
+  S.keep=true;save();UI.tell('Your mouse slipped to another screen, so “Keep my mouse on this screen” is now on. You can turn it off in Settings.')}
+addEventListener('blur',()=>{blurT=performance.now();slipped()});
+document.addEventListener('pointerlockchange',()=>{const had=locked;locked=document.pointerLockElement===canvas;if(had&&!locked){freeT=performance.now();setTimeout(slipped,0)}held.clear();tap.clear();if(locked){if(mode==='menu'){document.exitPointerLock();return}if(ready)here(true);else begin()}else if(ready)here(false);UI.screens()});
 document.addEventListener('pointerlockerror',noLock);
 function begin(){ // the player has clicked in
   if(ready)return;ready=true;Sfx.start();

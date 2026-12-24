@@ -35,7 +35,7 @@ function slowNote(act){const g=G.gfx,on=!act&&(g.soft||G.poor&&V.level>2);hide(D
   text(D.slowS,g.soft?(FOX?'Open Firefox settings, search for performance, and turn on hardware acceleration.':'Open '+NAME+' settings, choose '+(EDGE?'System and performance':'System')+', and turn on "Use graphics acceleration when available".')+' Then restart '+NAME+'.'
     :'The game is drawn by: '+(g.card||'unknown')+'. If your computer has a faster graphics card, open Windows Settings, System, Display, Graphics, add '+NAME+' and pick High performance. Then restart '+NAME+'.')}
 function front(){const md=G.S.md;cls(D.main,'joining',!!G.joining);hide(D.joinBox,!G.joining);text(D.joinT,'Joining '+G.joining+'…');press(D.mode,md);press(D.level,G.S.level);text(D.modeLine,LINE[md](MODES[md]))}
-function show(id){for(const k of['settings','how'])hide(D[k],k!==id);if(id)D[id].scrollTop=0}
+function show(id){for(const k of['settings','how'])hide(D[k],k!==id);if(id==='settings')fill();if(id)D[id].scrollTop=0}
 function status(t,bad){text(D.status,t||'');cls(D.status,'bad',!!bad);if(bad)recall()}
 function recall(){try{if(!D.joinCode.value)D.joinCode.value=sessionStorage.getItem('slipshot-code')||''}catch(e){}} // someone who came by a link can try the same code again
 
@@ -148,7 +148,7 @@ function key(c,el){const b=bind;if(!b)return;bind=null;noMenu=c==='Mouse2'; // g
   if(c!=='Escape'&&!(c==='Mouse0'&&el&&el!==b.e)){const K=G.S.keys;for(const k in K)if(K[k]===c&&k!==b.k)K[k]=K[b.k];K[b.k]=c;G.save()}keys()} // a left click elsewhere means never mind
 function keys(){const K=G.S.keys;for(const r of rows){const w=bind===r,n=keyName(K[r.k]);text(r.e,w?'Press a key':n);cls(r.e,'wait',w);att(r.e,'aria-label',r.n+': '+(w?'press a key':n+'. Change'))}
   hide(D.ctrlNote,!Object.values(K).some(c=>/^Control/.test(c)));for(const e of document.querySelectorAll('[data-key]'))text(e,keyName(K[e.dataset.key]))}
-function fill(){const S=G.S;for(const[k,f]of SL){D['s_'+k].value=S[k];text(D['o_'+k],f(S[k]))}D.s_low.checked=S.low;text(D.cardN,G.gfx.soft?'Drawn by the processor, without a graphics card':G.gfx.card?'Drawn by: '+G.gfx.card:'');D.s_full.checked=S.full;keys()}
+function fill(){const S=G.S;for(const[k,f]of SL){D['s_'+k].value=S[k];text(D['o_'+k],f(S[k]))}D.s_low.checked=S.low;text(D.cardN,G.gfx.soft?'Drawn by the processor, without a graphics card':G.gfx.card?'Drawn by: '+G.gfx.card:'');D.s_full.checked=S.full;D.s_keep.checked=!!S.keep;keys()}
 
 function start(){if(up)return;up=true;makeSlots();recall();
   for(const[k,n]of G.ACTIONS){const e=mk('button','key'),r={k,n,e};e.onclick=()=>{if(!bind){bind=r;keys()}};D.keys.append(mk('span','',n),e);rows.push(r)}
@@ -161,7 +161,7 @@ function start(){if(up)return;up=true;makeSlots();recall();
   D.lobby.addEventListener('pointerdown',()=>{hold=true});for(const t of['pointerup','pointercancel','blur'])addEventListener(t,()=>{if(hold){hold=false;setTimeout(screens,0)}},true);
   addEventListener('contextmenu',e=>{if(noMenu){noMenu=false;e.preventDefault()}},true);
   for(const[k,f]of SL)D['s_'+k].oninput=e=>{G.S[k]=+e.target.value;text(D['o_'+k],f(G.S[k]));if(k==='vol')Sfx.volume(G.S.vol/100);G.save()};
-  D.s_low.onchange=e=>{G.picture(e.target.checked)};D.s_full.onchange=e=>G.fullscreen(e.target.checked);D.reset.onclick=()=>{G.S.keys={...G.DEF.keys};G.save();fill()};
+  D.s_low.onchange=e=>{G.picture(e.target.checked)};D.s_full.onchange=e=>G.fullscreen(e.target.checked);D.s_keep.onchange=e=>{G.S.keep=e.target.checked;G.save()};D.reset.onclick=()=>{G.S.keys={...G.DEF.keys};G.save();fill()};
   fill();screens()}
 const lockFailed=()=>text(D.pauseNote,'The browser needs a second before it can take the mouse again. Click once more.');
 window.UI={start,screens,frame,say,hitMark,damage,from,feed:addFeed,status,news,tell,reset,lockFailed,key,get binding(){return!!bind}};
