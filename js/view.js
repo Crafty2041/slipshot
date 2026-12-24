@@ -133,7 +133,7 @@ function who(){let card='',soft=false;
   try{const g=document.createElement('canvas').getContext('webgl');const e=g.getExtension('WEBGL_debug_renderer_info'),s=String(g.getParameter(e?e.UNMASKED_RENDERER_WEBGL:g.RENDERER)||'');
     soft=/swiftshader|basic render|llvmpipe|softpipe|software/i.test(s);const m=/^ANGLE \([^,]*, (?:ANGLE Metal Renderer: )?(.+?)(?: \(0x| Direct3D| OpenGL|, |\)$)/.exec(s);card=(m?m[1]:s).slice(0,60);
     const x=g.getExtension('WEBGL_lose_context');if(x)x.loseContext()}catch(e){}
-  return{card,soft}}
+  return{card,soft,weak:/\b(U?HD|Iris)\b.*Graphics|Radeon(\(TM\))? (Vega \d+ |\d+M )?Graphics/i.test(card)}} // weak: built into the processor
 
 /* ---------- set-up ---------- */
 function init(canvas,few){
@@ -303,9 +303,9 @@ const nadeGeo=new T.IcosahedronGeometry(.11,1);
 function nade(id){const m=new T.Mesh(nadeGeo,new T.MeshStandardMaterial({color:lin(MUS),emissive:lin('#b34a10'),roughness:.4}));m.castShadow=true;plain(m.material);scene.add(m);nades.push(m);return m}
 function drop(m){scene.remove(m);m.material.dispose();const i=nades.indexOf(m);if(i>=0)nades.splice(i,1)}
 const E=new T.Euler(),bm=new T.Matrix4(),bs=new V3();
-function fxFrame(dt,t){
-  for(let i=0;i<N;i++){const b=bits[i];if(b.l<=0){if(b.on){b.on=false;bm.makeScale(0,0,0);im.setMatrixAt(i,bm)}continue}b.on=true;b.l-=dt;b.v.y-=b.g*dt;b.p.addScaledVector(b.v,dt);
-    if(b.p.y<b.s.y*.5&&b.p.y>-1){b.p.y=b.s.y*.5;b.v.y*=-.3;b.v.x*=.7;b.v.z*=.7;b.w.multiplyScalar(.6)}b.r.x+=b.w.x*dt;b.r.y+=b.w.y*dt;qa.setFromEuler(b.r);bs.copy(b.s).multiplyScalar(Math.min(1,b.l*4));bm.compose(b.p,qa,bs);im.setMatrixAt(i,bm)}im.instanceMatrix.needsUpdate=true;
+function fxFrame(dt,t){let any=false;
+  for(let i=0;i<N;i++){const b=bits[i];if(b.l<=0){if(b.on){b.on=false;bm.makeScale(0,0,0);im.setMatrixAt(i,bm)}continue}b.on=any=true;b.l-=dt;b.v.y-=b.g*dt;b.p.addScaledVector(b.v,dt);
+    if(b.p.y<b.s.y*.5&&b.p.y>-1){b.p.y=b.s.y*.5;b.v.y*=-.3;b.v.x*=.7;b.v.z*=.7;b.w.multiplyScalar(.6)}b.r.x+=b.w.x*dt;b.r.y+=b.w.y*dt;qa.setFromEuler(b.r);bs.copy(b.s).multiplyScalar(Math.min(1,b.l*4));bm.compose(b.p,qa,bs);im.setMatrixAt(i,bm)}im.visible=any;if(any)im.instanceMatrix.needsUpdate=true;
   for(const q of trails){if(!(q.l>0)){q.m.visible=false;continue}q.l-=dt;const u=1-Math.max(0,q.l)/q.L,h=Math.min(1,u*1.5+.25),a=Math.max(0,h-.45);v[0].lerpVectors(q.a,q.b,a);v[1].lerpVectors(q.a,q.b,h);rod(q.m,v[0].clone(),v[1].clone(),1);q.m.material.opacity=.9*(1-u*.7)}
   for(let i=booms.length-1;i>=0;i--){const b=booms[i];b.t+=dt;const u=b.t/.38;if(u>=1){scene.remove(b.m,b.r);b.m.material.dispose();b.r.material.dispose();b.m.geometry.dispose();b.r.geometry.dispose();booms.splice(i,1);continue}b.m.scale.setScalar(.6+3.1*Math.pow(u,.4));b.m.material.opacity=(1-u)*.8;b.r.scale.setScalar(.5+5*Math.sqrt(u));b.r.material.opacity=1-u}
   flashL.intensity*=Math.exp(-dt*13);for(const p of pads){p.userData.ring.scale.setScalar(1-.12*((t*1.4)%1))}if(ribbonTex)ribbonTex.offset.x=t*.03%1}
