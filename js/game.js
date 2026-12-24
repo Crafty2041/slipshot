@@ -281,8 +281,9 @@ let fovNow=0;function setFov(f){if(Math.abs(f-fovNow)<.01)return;fovNow=f;V.came
 /* a hidden tab gets no frames, but the others still need this player, and the match if it was made here: a worker's clock keeps running */
 let slow=null,beatT=0;
 function hidden(){if(!document.hidden||!role)return;run(performance.now());if((beatT-=1)<=0){beatT=450;Net.beat()}}
-document.addEventListener('visibilitychange',()=>{held.clear();tap.clear();last=performance.now();if(slow){slow.terminate?slow.terminate():clearInterval(slow);slow=null}if(!document.hidden)return;
-  try{slow=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)'],{type:'text/javascript'})));slow.onmessage=hidden}catch(e){slow=setInterval(hidden,33)}});
+function seenOrNot(){held.clear();tap.clear();last=performance.now();if(slow){slow.terminate?slow.terminate():clearInterval(slow);slow=null}if(!document.hidden)return;
+  try{slow=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)'],{type:'text/javascript'})));slow.onmessage=hidden}catch(e){slow=setInterval(hidden,33)}}
+document.addEventListener('visibilitychange',seenOrNot);if(document.hidden)seenOrNot(); // a link can be opened in a tab behind this one
 
 /* ---------- making, joining and leaving ---------- */
 function toMenu(){mode='menu';ready=false;watch=null;bots.clear();nades=[];mends=[];for(const e of ents.values()){if(e.o){V.free(e.o);e.o=null}e.on=false;e.buf.length=0}V.rope(null);Sfx.motion(false,0);if(document.pointerLockElement)document.exitPointerLock();W.reset();V.refresh();V.clearFx();UI.reset()}
