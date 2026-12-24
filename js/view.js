@@ -1,4 +1,4 @@
-/* Everything you see: arena, sky, opponent, first-person gun, effects. */
+/* Everything you see: arena, sky, other players, first-person gun, effects. */
 (function(){
 'use strict';
 const T=THREE,W=window.World,V3=T.Vector3,Q=T.Quaternion,PI=Math.PI;
@@ -60,7 +60,7 @@ function arena(){
     const r=new T.Mesh(new T.TorusGeometry(.92,.07,8,48),new T.MeshBasicMaterial({color:lin('#4fe0d0')}));r.rotation.x=PI/2;r.position.y=.11;g.add(r);
     const c=new T.Mesh(new T.CylinderGeometry(.9,.9,1.6,40,1,true),new T.MeshBasicMaterial({color:lin('#4fe0d0'),transparent:true,opacity:.35,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending,alphaMap:tex(4,64,(g,w,h)=>{const q=g.createLinearGradient(0,0,0,h);q.addColorStop(0,'#000');q.addColorStop(1,'#999');g.fillStyle=q;g.fillRect(0,0,w,h)},{encoding:T.LinearEncoding})}));c.position.y=.9;g.add(c);g.userData.ring=r;pads.push(g);scene.add(g)}
   // light ribbon round the walls
-  ribbonTex=tex(2048,128,(g,w,h)=>{g.fillStyle='#0c171e';g.fillRect(0,0,w,h);g.font='900 italic 96px '+FONT;g.textBaseline='middle';const L=[['SLIPSHOT',CREAM],['ONE ON ONE',MUS],['KEEP MOVING',CREAM],['FIRST TO FIVE',RED]];L.forEach((q,i)=>{g.fillStyle=q[1];g.fillText(q[0],i*w/4+40,h/2+6)})});
+  ribbonTex=tex(2048,128,(g,w,h)=>{g.fillStyle='#0c171e';g.fillRect(0,0,w,h);g.font='900 italic 96px '+FONT;g.textBaseline='middle';const L=[['SLIPSHOT',CREAM],['SLIDE HARD',MUS],['KEEP MOVING',CREAM],['HIT FIRST',RED]];L.forEach((q,i)=>{g.fillStyle=q[1];g.fillText(q[0],i*w/4+40,h/2+6)})});
   const rm=(len,x,z,ry)=>{const t=ribbonTex,m=new T.Mesh(new T.PlaneGeometry(len,1.1),new T.MeshBasicMaterial({map:t}));const uv=m.geometry.attributes.uv;for(let i=0;i<4;i++)uv.setX(i,uv.getX(i)*len/18);m.position.set(x,6,z);m.rotation.y=ry;scene.add(m)};
   rm(64,0,-23.96,0);rm(64,0,23.96,PI);rm(48,-31.96,0,PI/2);rm(48,31.96,0,-PI/2);
   // hanging scoreboard
@@ -97,7 +97,7 @@ function init(canvas){
 function size(){const w=innerWidth,h=innerHeight;renderer.setPixelRatio(low?Math.min(devicePixelRatio,1)*.8:Math.min(devicePixelRatio,2));renderer.setSize(w,h,false);camera.aspect=gunCam.aspect=w/h;camera.updateProjectionMatrix();gunCam.updateProjectionMatrix()}
 function quality(l){low=l;renderer.shadowMap.enabled=!l;sun.castShadow=!l;scene.traverse(o=>{if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true)});size()}
 
-/* ---------- opponent ---------- */
+/* ---------- other players ---------- */
 const UP=.285,FO=.255,TH=.44,SH=.40,TOR=.95;
 const mA=new T.Matrix4(),v=Array.from({length:12},()=>new V3()),qa=new Q(),qb=new Q();
 function basis(y,z,out){const x=v[8].crossVectors(y,z).normalize(),zz=v[9].crossVectors(x,y);mA.makeBasis(x,y,zz);return out.setFromRotationMatrix(mA)}
@@ -108,14 +108,43 @@ function ik(up,lo,ax,ay,az,tx,ty,tz,a,b,hx,hy,hz){ // hx.. = which way the joint
   const f=v[4].copy(h);if(up.userData.arm)f.negate();
   const y1=v[5].copy(e).normalize().negate();basis(y1,f,qa);const y2=v[6].copy(t).sub(e).normalize().negate();basis(y2,f,qb);
   up.quaternion.copy(qa);lo.quaternion.copy(qa).invert().multiply(qb)}
-function fighter(){
-  const g=ZPeople.build('r6'),J=g.userData.people.J;g.traverse(o=>{if(o.isMesh){o.castShadow=true;o.frustumCulled=false}});
-  for(const s of[1,-1])J['upper'+s].userData.arm=true;
-  const hold=new T.Group();J.torso.add(hold);const wm={};for(const w of WEAPONS){const m=ZGuns.build(w.model);m.rotation.y=PI;m.visible=false;hold.add(m);wm[w.id]=m}
-  const fl=new T.Mesh(new T.IcosahedronGeometry(.09,0),new T.MeshBasicMaterial({color:lin('#ffdf9a')}));fl.visible=false;hold.add(fl);
-  const rope=new T.Mesh(new T.CylinderGeometry(.018,.018,1,6),new T.MeshBasicMaterial({color:lin('#4fe0d0')}));rope.visible=false;rope.frustumCulled=false;scene.add(rope);
-  scene.add(g);const o={g,J,hold,wm,fl,rope,ph:0,low:0,sl:0,air:0,flash:0,yaw:0,rec:0,rel:0,hb:[]};return o}
-function pose(o,s,dt){ // s: x,y,z,vx,vy,vz,yaw,pitch,h,ground,sliding,w,hook,reload
+/* One body of each kind is built once and never shown. Every player is a copy of it, sharing its shapes, materials and textures. */
+const OUTFIT={them:'r6',mate:'cs2'},master={},spare={them:[],mate:[]};let gear;
+function casters(bone){ // only parts that change the outline throw a shadow; straps and stripes would each cost a draw for nothing
+  const all=new T.Box3(),b=new T.Box3(); // the body itself comes first in the list, what is worn on it after that
+  for(const m of bone.children)if(m.isMesh){m.geometry.computeBoundingBox();b.copy(all).union(m.geometry.boundingBox);
+    m.castShadow=!m.material.transparent&&(all.isEmpty()||b.min.distanceTo(all.min)>.03||b.max.distanceTo(all.max)>.03);if(m.castShadow)all.copy(b)}}
+/* Teammates: every piece of clothing in teal, from deep to pale by how light it was. Enemies are a darker orange, so the two differ in brightness as well as in hue. */
+const DEEP=lin('#088a84'),PALE=lin('#34dccb'),dyed=(l,c)=>c.copy(DEEP).lerp(PALE,l);
+function teal(g){const c=new T.Color();
+  g.traverse(o=>{const m=o.material;if(!o.isMesh||m.roughness!==.85&&m.roughness!==.55)return; // cloth and boots, not skin, hair or metal
+    if(m.map&&m.map.image.width===1024){const s=m.map.image; // the jacket is a painted picture
+      m.map=m.map.clone();m.map.image=cv(s.width,s.height,(x,w,h)=>{x.drawImage(s,0,0);const d=x.getImageData(0,0,w,h),p=d.data,L=[];for(let i=0;i<256;i++){dyed(i/255,c).convertLinearToSRGB();L.push([c.r*255,c.g*255,c.b*255])}
+        for(let i=0;i<p.length;i+=4){const q=L[(p[i]*.3+p[i+1]*.59+p[i+2]*.11)|0];p[i]=q[0];p[i+1]=q[1];p[i+2]=q[2]}x.putImageData(d,0,0)});m.map.needsUpdate=true}
+    else{const a=o.geometry.attributes.color;for(let i=0;i<a.count;i++){c.fromBufferAttribute(a,i);dyed(Math.pow(c.r*.21+c.g*.72+c.b*.07,.45),c);a.setXYZ(i,c.r,c.g,c.b)}}})}
+function tools(){ // guns, muzzle flash, shield and rope, the same for both kinds
+  const hold=new T.Group();hold.name='hold';
+  for(const w of WEAPONS){const m=FP[w.id].clone();m.name=w.id;m.rotation.y=PI;m.visible=false;m.traverse(o=>{o.frustumCulled=true;if(o.isMesh)o.material=o.material.clone()});hold.add(m)} // shapes from the first-person guns, but own materials because that scene is lit differently
+  const fl=new T.Mesh(new T.IcosahedronGeometry(.09,0),new T.MeshBasicMaterial({color:lin('#ffdf9a')}));fl.name='flash';fl.visible=false;hold.add(fl);
+  const shield=new T.Mesh(new T.SphereGeometry(1,36,24),new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{c:{value:lin('#4fe0d0')}}, // clear in the middle, strong at the rim
+    vertexShader:'varying vec3 n,e;void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;e=-p.xyz;gl_Position=projectionMatrix*p;}',
+    fragmentShader:'uniform vec3 c;varying vec3 n,e;void main(){float r=1.-abs(dot(normalize(n),normalize(e)));gl_FragColor=vec4(c,.16+.74*r*r);\n#include <encodings_fragment>\n}'}));shield.name='shield';shield.visible=false;
+  const rope=new T.Mesh(new T.CylinderGeometry(.018,.018,1,6),new T.MeshBasicMaterial({color:lin('#4fe0d0')}));rope.visible=false;rope.frustumCulled=false;
+  return{hold,shield,rope}}
+function model(kind){if(master[kind])return master[kind];gear=gear||tools();
+  const g=ZPeople.build(OUTFIT[kind]),J=g.userData.people.J;g.userData={}; // it points at live objects, which clone() would try to write out as text
+  for(const n in J){J[n].name=n;casters(J[n])}for(const s of[1,-1])J['upper'+s].userData.arm=true;if(kind==='mate')teal(g);
+  J.torso.add(gear.hold.clone());g.add(gear.shield.clone());return master[kind]={g,names:Object.keys(J)}}
+function fighter(kind){kind=OUTFIT[kind]?kind:'them';let o=spare[kind].pop();
+  if(!o){const m=model(kind),g=m.g.clone(),of=n=>g.getObjectByName(n),J={},wm={};for(const n of m.names)J[n]=of(n);for(const w of WEAPONS)wm[w.id]=of(w.id);
+    const p=Array.from({length:9},()=>new V3()),rope=gear.rope.clone();scene.add(g,rope); // p: head, neck, hips, then hip, knee, ankle of each leg
+    o={kind,g,J,hold:of('hold'),wm,fl:of('flash'),shield:of('shield'),rope,mz:new V3(),pt:p,leg:[1,-1].map(d=>[J['thigh'+d],J['shin'+d],J['foot'+d]]),
+      caps:[[p[0],p[0],.145,1],[p[1],p[2],.215,0],[p[3],p[4],.105,0],[p[4],p[5],.085,0],[p[6],p[7],.105,0],[p[7],p[8],.085,0]]}}
+  o.g.visible=true;o.g.position.set(0,-60,0); // under the floor until the first pose
+  return Object.assign(o,{ph:0,low:0,sl:0,air:0,flash:0,yaw:0,rec:0,rel:0,hb:[],muzzle:null})}
+function free(o){const p=o&&spare[o.kind];if(!p||p.includes(o))return;o.g.visible=o.rope.visible=o.fl.visible=o.shield.visible=false;o.hb=[];p.push(o)}
+const at=(out,j,x,y,z)=>out.set(x,y,z).applyMatrix4(j.matrixWorld);
+function pose(o,s,dt){ // s: x,y,z,vx,vy,vz,yaw,pitch,h,ground,sliding,w,hook,reload,safe. Runs for every player every frame, so it makes no new objects
   const J=o.J,k=(r)=>1-Math.exp(-dt*r);
   const sp=Math.hypot(s.vx,s.vz),sy=Math.sin(s.yaw),cy=Math.cos(s.yaw);
   const fw=-s.vx*sy-s.vz*cy,rt=s.vx*cy-s.vz*sy,lx=-rt,lz=fw; // model space: +z ahead, +x their left
@@ -130,13 +159,13 @@ function pose(o,s,dt){ // s: x,y,z,vx,vy,vz,yaw,pitch,h,ground,sliding,w,hook,re
   J.torso.rotation.set(lean-s.pitch*.62,.12*(1-o.sl),clamp(-lx*.012,-.12,.12)*(1-o.sl));
   J.head.rotation.set(-lean-s.pitch*.35,-.12,0);
   const ux=sp>.2?lx/sp:0,uz=sp>.2?lz/sp:1;
-  for(let i=0;i<2;i++){const d=i?-1:1,p=o.ph+i*PI,sw=Math.cos(p)*amp*mv,li=Math.max(0,Math.sin(p));
+  for(let i=0;i<2;i++){const d=i?-1:1,L=o.leg[i],p=o.ph+i*PI,sw=Math.cos(p)*amp*mv,li=Math.max(0,Math.sin(p));
     let x=.115*d+ux*sw,z=-.02+uz*sw+(o.low*(1-o.sl)*(d>0?.18:-.2)*(1-mv)),y=.095+li*.24*mv;
     x=lerp(x,.12*d,o.air);z=lerp(z,d>0?.24:-.22,o.air);y=lerp(y,d>0?.34:.2,o.air);
     const ca=Math.cos(sla),sn=Math.sin(sla),fz=d>0?.76:.26,fy=d>0?.13:.1,fx=d>0?.10:-.2;
     x=lerp(x,fx*ca+fz*sn,o.sl);z=lerp(z,-fx*sn+fz*ca,o.sl);y=lerp(y,fy,o.sl);
-    ik(J['thigh'+d],J['shin'+d],.095*d,.932,0,x,y-drop,z,TH,SH,sn*o.sl+.12*d,.25*o.sl,1);
-    qa.copy(J['thigh'+d].quaternion).multiply(J['shin'+d].quaternion).invert();J['foot'+d].quaternion.copy(qa);if(li*mv>.05||o.air>.3||o.sl>.3)J['foot'+d].rotateX(.45*Math.max(li*mv,o.air)-.6*o.sl)}
+    ik(L[0],L[1],.095*d,.932,0,x,y-drop,z,TH,SH,sn*o.sl+.12*d,.25*o.sl,1);
+    qa.copy(L[0].quaternion).multiply(L[1].quaternion).invert();L[2].quaternion.copy(qa);if(li*mv>.05||o.air>.3||o.sl>.3)L[2].rotateX(.45*Math.max(li*mv,o.air)-.6*o.sl)}
   // weapon and hands, in chest space
   for(const w of WEAPONS)o.wm[w.id].visible=w.id===WEAPONS[s.w].id;
   o.rel+=((s.reload?1:0)-o.rel)*k(10);const W0=WEAPONS[s.w],pis=W0.id==='cannon';
@@ -145,12 +174,12 @@ function pose(o,s,dt){ // s: x,y,z,vx,vy,vz,yaw,pitch,h,ground,sliding,w,hook,re
   ik(J['upper-1'],J['fore-1'],-.18,.47,-.008,rx,ry,rz,UP,FO,-.75,-.7,-.3);
   if(s.hook){ik(J.upper1,J.fore1,.18,.47,-.008,.3,.8,.5,UP,FO,.8,-.5,0)}else ik(J.upper1,J.fore1,.18,.47,-.008,hx,hy,hz,UP,FO,.6,-.8,0);
   const mz=o.wm[W0.id].userData.muzzle;o.fl.visible=o.flash>0;o.fl.position.set(0,mz.y,-mz.z+.08);o.fl.scale.setScalar(1+Math.random());
+  const egg=o.shield;egg.visible=!!s.safe;if(s.safe){egg.position.y=lerp(.88,.6,o.low);egg.scale.set(lerp(.72,1,o.sl),lerp(1.04,.76,o.low),lerp(.72,1,o.sl))}
   o.g.updateMatrixWorld(true);
-  // what bullets can hit comes straight from the drawn body
-  const at=(j,x,y,z)=>new V3(x,y,z).applyMatrix4(J[j].matrixWorld),hd=at('head',0,.13,.015),nk=at('torso',0,.46,0),pv=at('pelvis',0,.02,0);
-  o.hb=[[hd,hd,.145,1],[nk,pv,.215,0]];for(const d of[1,-1]){const h=at('thigh'+d,0,0,0),kn=at('shin'+d,0,0,0),f=at('foot'+d,0,0,0);o.hb.push([h,kn,.105,0],[kn,f,.085,0])}
-  o.muzzle=new V3(0,mz.y,-mz.z).applyMatrix4(o.hold.matrixWorld);
-  if(s.hook){rod(o.rope,at('fore1',0,-.33,0),v[11].set(s.hook[0],s.hook[1],s.hook[2]),1)}o.rope.visible=!!s.hook&&o.g.visible}
+  // what bullets can hit comes straight from the drawn body. Good until the next pose of the same player
+  const p=o.pt;at(p[0],J.head,0,.13,.015);at(p[1],J.torso,0,.46,0);at(p[2],J.pelvis,0,.02,0);for(let i=0;i<6;i++)at(p[3+i],o.leg[i/3|0][i%3],0,0,0);
+  o.hb=o.caps;o.muzzle=o.mz.set(0,mz.y,-mz.z).applyMatrix4(o.hold.matrixWorld);
+  if(s.hook)rod(o.rope,at(v[10],J.fore1,0,-.33,0),v[11].set(s.hook[0],s.hook[1],s.hook[2]),1);o.rope.visible=!!s.hook&&o.g.visible}
 const YA=new V3(0,1,0),rv=new V3();
 function rod(m,a,b,r){rv.subVectors(b,a);const l=rv.length()||.001;m.position.copy(a).addScaledVector(rv,.5);m.quaternion.setFromUnitVectors(YA,rv.divideScalar(l));m.scale.set(r,l,r);m.visible=true}
 /* ray against a list of capsules: returns {t,head} */
@@ -212,7 +241,8 @@ function impact(p,n,s){const c=CM[s.mat]||CM.conc;for(let i=0;i<5;i++)bit(p.x+n.
 function blood(p,head){const c=head?lin('#fff3c4'):lin(RED);for(let i=0;i<(head?12:6);i++)bit(p.x,p.y,p.z,R()*6,R()*5+2,R()*6,.03+Math.random()*.04,c,.35+Math.random()*.2)}
 function shatter(s){const c=CM[s.mat]||CM.conc,w=s.x1-s.x0,h=s.y1-s.y0,d=s.z1-s.z0;for(let i=0;i<16;i++){const q=.12+Math.random()*.32;bit(s.x0+Math.random()*w,s.y0+Math.random()*h,s.z0+Math.random()*d,R()*6,R()*4+2,R()*6,[Math.min(q,w),q*(.6+Math.random()),Math.min(q,d)],c,1.1+Math.random()*1.2)}}
 function burst(x,y,z){const cs=[lin(RED),lin(MUS),lin(CREAM),lin('#4fe0d0')];for(let i=0;i<70;i++)bit(x+R()*.5,y+.2+Math.random()*1.4,z+R()*.5,R()*9,Math.random()*8+1,R()*9,.05+Math.random()*.11,cs[i%4],1.2+Math.random()*1.4)}
-function trail(a,b,mine){const t=trails[ti];ti=(ti+1)%trails.length;t.a=a.clone();t.b=b.clone();t.d=a.distanceTo(b);t.l=t.L=clamp(t.d/260,.04,.13);t.m.material.color.copy(mine?lin('#ffe2a0'):lin('#ff9a7a'))}
+const TR={me:lin('#ffe2a0'),them:lin('#ff9a7a'),mate:lin('#5ff0de')};
+function trail(a,b,who){const t=trails[ti];ti=(ti+1)%trails.length;t.a=a.clone();t.b=b.clone();t.d=a.distanceTo(b);t.l=t.L=clamp(t.d/260,.04,.13);t.m.material.color.copy(TR[who===true?'me':who]||TR.them)}
 function boom(x,y,z){const m=new T.Mesh(new T.IcosahedronGeometry(1,2),new T.MeshBasicMaterial({color:lin('#ffcf70'),transparent:true,depthWrite:false,blending:T.AdditiveBlending})),r=new T.Mesh(new T.TorusGeometry(1,.05,6,40),new T.MeshBasicMaterial({color:lin(CREAM),transparent:true,depthWrite:false}));r.rotation.x=PI/2;m.position.set(x,y,z);r.position.set(x,y,z);scene.add(m,r);booms.push({m,r,t:0});
   for(let i=0;i<34;i++)bit(x,y,z,R()*18,Math.random()*10,R()*18,.05+Math.random()*.12,i%3?SP:CM.ink,.5+Math.random()*.7);flashL.position.set(x,y+.5,z);flashL.intensity=14}
 const nadeGeo=new T.IcosahedronGeometry(.11,1);
@@ -226,6 +256,10 @@ function fxFrame(dt,t){
   for(let i=booms.length-1;i>=0;i--){const b=booms[i];b.t+=dt;const u=b.t/.38;if(u>=1){scene.remove(b.m,b.r);b.m.material.dispose();b.r.material.dispose();b.m.geometry.dispose();b.r.geometry.dispose();booms.splice(i,1);continue}b.m.scale.setScalar(.6+3.1*Math.pow(u,.4));b.m.material.opacity=(1-u)*.8;b.r.scale.setScalar(.5+5*Math.sqrt(u));b.r.material.opacity=1-u}
   flashL.intensity*=Math.exp(-dt*13);for(const p of pads){p.userData.ring.scale.setScalar(1-.12*((t*1.4)%1))}if(ribbonTex)ribbonTex.offset.x=t*.03%1}
 function clearFx(){for(const h of holes)h.visible=false;for(const b of bits)b.l=0;while(nades.length)drop(nades[0])}
-function render(gun){V.sky.position.copy(camera.position);renderer.clear();renderer.render(scene,camera);if(gun){V.gunSun.position.set(-26,46,20).applyQuaternion(qa.copy(camera.quaternion).invert());renderer.clearDepth();renderer.render(gunScene,gunCam)}}
-const V=window.View={init,size,quality,board,setBroken,refresh,fighter,pose,hitBody,gunFrame,kick,muzzleWorld,rope,impact,blood,shatter,burst,trail,boom,nade,drop,fxFrame,clearFx,render,lin};
+let withGun=false;
+function render(gun){withGun=gun;V.sky.position.copy(camera.position);renderer.clear();renderer.render(scene,camera);if(gun){V.gunSun.position.set(-26,46,20).applyQuaternion(qa.copy(camera.quaternion).invert());renderer.clearDepth();renderer.render(gunScene,gunCam)}}
+function warm(){ // draw everything once, also what is hidden or out of view, so its shaders, textures and shapes are ready before anybody comes round a corner
+  const hid=[],cul=[];scene.traverse(o=>{if(!o.visible){hid.push(o);o.visible=true}if(o.frustumCulled){cul.push(o);o.frustumCulled=false}});
+  renderer.render(scene,camera);for(const o of hid)o.visible=false;for(const o of cul)o.frustumCulled=true;render(withGun)} // the real picture goes over it at once, so nobody sees this one
+const V=window.View={init,size,quality,board,setBroken,refresh,fighter,free,warm,pose,hitBody,gunFrame,kick,muzzleWorld,rope,impact,blood,shatter,burst,trail,boom,nade,drop,fxFrame,clearFx,render,lin};
 })();

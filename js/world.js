@@ -96,5 +96,10 @@ function reset(){for(const s of solids){s.alive=true;s.hp=s.max}}
 function near(x,y,z,r){const o=[];for(const s of solids){if(!s.max||!s.alive)continue;
   const dx=Math.max(s.x0-x,0,x-s.x1),dy=Math.max(s.y0-y,0,y-s.y1),dz=Math.max(s.z0-z,0,z-s.z1);if(dx*dx+dy*dy+dz*dz<r*r)o.push(s.id)}return o}
 const SPAWN=[{x:-28.5,z:0,yaw:Math.atan2(-10.5,-5.5)},{x:28.5,z:0,yaw:Math.atan2(10.5,5.5)}]; // facing the ramp up to the deck
-window.World={solids,pads,hAt,overlap,ray,clear,reset,near,SPAWN,R};
+// round start: place i of n at one end of the arena
+const start=(end,i,n)=>{const s=SPAWN[end],o=n>1?(i-(n-1)/2)*3.4*(end?1:-1):0;return{x:s.x,y:0,z:s.z+o,yaw:s.yaw}};
+// free-for-all: twelve sheltered places in order round the arena, so that every second or third one is far from the last. x, z, look at x, z
+const FFA=[];for(const s of[1,-1])for(const[x,z,ax,az]of[[25,1,21,-5],[27,17.8,17,16.6],[6.2,20.2,11.5,18.6],[-16,22.7,-8,22.4],[-12.2,11,-14.5,8],[-28.2,14.4,-28,4]])FFA.push({x:x*s,y:0,z:z*s,yaw:Math.atan2(-(ax-x)*s,-(az-z)*s)});
+const mend=id=>{const s=solids[id];s.alive=true;s.hp=s.max};
+window.World={solids,pads,hAt,overlap,ray,clear,reset,near,mend,start,SPAWN,FFA,R};
 })();
