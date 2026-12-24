@@ -4,7 +4,7 @@
 (function(){
 'use strict';
 // browsers may keep files for ten minutes after an update, so an old page can meet these newer scripts: load the page again, once
-const BUILD='2';try{const k='slipshot-fresh';if(document.documentElement.dataset.v===BUILD)sessionStorage.removeItem(k);else if(!sessionStorage.getItem(k)){sessionStorage.setItem(k,'1');location.reload();return}}catch(e){}
+const BUILD='3',TALK='2'; // BUILD: which files. TALK: how browsers talk to each other, only raised when older ones would not understandtry{const k='slipshot-fresh';if(document.documentElement.dataset.v===BUILD)sessionStorage.removeItem(k);else if(!sessionStorage.getItem(k)){sessionStorage.setItem(k,'1');location.reload();return}}catch(e){}
 const M=window.Move,W=window.World,V=window.View,V3=THREE.Vector3;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,t)=>a+(b-a)*t,rad=Math.PI/180,DT=1/120,HP=150,clock=()=>performance.now()/1000;
 const r2=v=>Math.round(v*100)/100,r3=v=>Math.round(v*1000)/1000,wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -25,7 +25,7 @@ const ents=new Map(),bots=new Map();                    // the other players by 
 let mode='menu',role='',H=null,code='',joining='';      // role: '' alone, 'host' or 'guest'. H: the rules, in the browser that made the match
 let ready=false,locked=false,last=performance.now(),acc=0,T=0,netT=0,pushT=0,pingT=0,sent=0,nades=[],nid=0,dyaw=0,dpitch=0,fps=60,alive=true,beep=0,prev=[0,0],watch=null,walls=null,mends=[],mendT=0,swallow=false,overT=0;
 const down_=new Map();                                  // free-for-all: when each broken wall fell
-const G=window.game={me,match,ents,bots,ACTIONS,DEF,HP,fake:false,save,get S(){return S},get mode(){return mode},get role(){return role},get H(){return H},get code(){return code},get link(){return code&&/^https?:$/.test(location.protocol)?location.origin+location.pathname+'?v='+BUILD+'#'+code:''} /* a new address is never an old copy of the page */,get joining(){return joining},get ready(){return ready},get T(){return T},get fps(){return fps},get nades(){return nades},get watch(){return watch}};
+const G=window.game={me,match,ents,bots,ACTIONS,DEF,HP,fake:false,save,get S(){return S},get mode(){return mode},get role(){return role},get H(){return H},get code(){return code},get link(){return code&&/^https?:$/.test(location.protocol)?location.origin+location.pathname+'?v='+BUILD+'#'+code:''} /* a new address is never an old copy of the page */,get joining(){return joining},get ready(){return ready},get T(){return T},get fps(){return fps},get nades(){return nades},picture,get gfx(){return gfx},get poor(){return poor},get watch(){return watch}};
 const player=id=>match.pl.find(p=>p.id===id),my=()=>player(me.id),ffa=()=>match.md==='ffa',rule=()=>MODES[match.md],nameOf=id=>{const p=player(id);return p?p.name:'Someone'};
 const mate=id=>{if(ffa()||id===me.id)return false;const a=my(),b=player(id);return!!a&&!!b&&a.side===b.side};
 const active=()=>locked||G.fake,playing=()=>mode==='free'||match.ph==='live'||match.ph==='end';
@@ -130,7 +130,7 @@ function deliver(m,from){m.i=from;
 const num=a=>a.every(v=>typeof v==='number'&&isFinite(v));
 function onMsg(m){try{handle(m)}catch(e){G.bad=(G.bad||0)+1;console.warn('Ignored a bad message',e)}}
 function fromGuest(m,k){try{
-  if(k.id<0){if(m.t!=='hi')return;if(m.v!==BUILD){Net.refuse(k,'version');return}const p=H.add(m.n);if(!p){Net.refuse(k,'full');if(match.ph==='lobby'){H.note=(Match.tidy(m.n)||'Someone')+' could not get in. '+H.rule().name+' is for '+H.rule().max+'.';push()}return}
+  if(k.id<0){if(m.t!=='hi')return;if(m.v!==TALK){Net.refuse(k,'version');return}const p=H.add(m.n);if(!p){Net.refuse(k,'full');if(match.ph==='lobby'){H.note=(Match.tidy(m.n)||'Someone')+' could not get in. '+H.rule().name+' is for '+H.rule().max+'.';push()}return}
     k.id=p.id;if(match.ph!=='lobby')Net.to(k.id,{t:'w',r:match.r,b:W.solids.filter(s=>s.max&&!s.alive).map(s=>s.id)});Sfx.play('ready');push();return}
   const p=H.get(k.id);if(!p)return;
   if(m.t==='r'){if(m.v)H.vote(k.id,m.g);else if(!(m.c<=k.grabs)){k.grabs=m.c;H[m.a?'away':'enter'](k.id,m.g)}}
@@ -230,10 +230,19 @@ function chase(c,e,dt,cut){const s=e.s,k=cut?1:1-Math.exp(-dt*11);cam_.y+=wrap(s
   const x=s.x,y=s.y+s.h-.1,z=s.z;let bx=-d1.x*2.9+Math.cos(cam_.y)*.55,by=-d1.y*2.9+.45,bz=-d1.z*2.9-Math.sin(cam_.y)*.55;const l=Math.hypot(bx,by,bz),r=W.ray(x,y,z,bx/l,by/l,bz/l,l+.25),q=r?Math.max(.3,r.t-.25)/l:1;
   c.position.set(x+bx*q,y+by*q,z+bz*q);c.rotation.set(cam_.p,cam_.y,0)}
 
+/* ---------- a computer that can not keep up gets a simpler picture, step by step, until it runs well ---------- */
+let gfx={card:'',soft:false},adN=0,adT=0,adHold=3,adWas=0,adMiss=0,adOff=false,poor=false;
+const least=()=>Math.max(S.low?2:0,gfx.soft?3:0);
+function adapt(real){if(adOff||document.hidden||real>3){adN=adT=0;return}if((adHold-=real)>0)return;
+  adN++;adT+=real;if(adT<2)return;const f=adN/adT;adN=adT=0;if(poor!==f<30){poor=!poor;UI.screens()}if(f>=42){adWas=0;return}
+  if(adWas){adMiss=f<adWas*1.1?adMiss+1:0;if(adMiss>1&&!gfx.soft){V.quality(least());S.pic=null;save();adOff=true;return}} // fewer pixels change nothing: something else sets the pace, like a browser that saves energy
+  if(V.level>3)return;adWas=f;V.quality(V.level+1);S.pic={c:gfx.card,l:V.level};save();if(mode==='play')V.warm();UI.screens();adHold=1.5}
+function picture(low){S.low=low;S.pic=null;save();adOff=false;adWas=adMiss=0;adHold=2;V.quality(least())}
+
 /* ---------- each frame ---------- */
 const inp={f:0,s:0,jump:false,slide:false,dash:false,hook:false,ads:false,yaw:0,pitch:0,frozen:false};
 function frame(now){if(!alive)return;requestAnimationFrame(frame);run(now)}
-function run(now){const real=(now-last)/1000;last=now;const dt=clamp(real,0,.1);if(real>0)fps+=(1/Math.max(real,.001)-fps)*.05;T+=dt;
+function run(now){const real=(now-last)/1000;last=now;const dt=clamp(real,0,.1);if(real>0)fps+=(1/Math.max(real,.001)-fps)*.05;T+=dt;adapt(real);
   try{tick(dt,now/1000)}catch(e){console.error(e);if(!G.err)G.err=String(e&&e.stack||e)}}
 function tick(dt,now){
   const cam=V.camera;
@@ -292,7 +301,7 @@ function hostGame(){Sfx.start();leave();role='host';make();Net.host({code(c){cod
 function make(){H=Match.create(S.md,push);H.lv=S.level;H.add(S.name)}
 function joinGame(c){c=String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length!==5){UI.status('The code has 5 letters or numbers.',true);return false}
   Sfx.start();leave();joining=c;UI.screens();try{sessionStorage.setItem('slipshot-code',c)}catch(e){}
-  Net.join(c,{open(){code=c;Net.up({t:'hi',v:BUILD,n:S.name})},msg:fromHost,fail(w){leave(w,true)}});return true}
+  Net.join(c,{open(){code=c;Net.up({t:'hi',v:TALK,n:S.name})},msg:fromHost,fail(w){leave(w,true)}});return true}
 function playBots(){leave();make();while(H.add('',true));H.start();lock()}
 function freeRun(){leave();mode='free';match.ph='idle';me.w=0;spawnMe(W.start(0,0,1),0);UI.reset();UI.screens();if(G.fake)begin();else lock()}
 const fromLink=()=>{const h=location.hash.slice(1);if(!/^[A-Za-z0-9]{5}$/.test(h))return;history.replaceState(null,'',location.pathname+location.search);
@@ -311,7 +320,7 @@ Object.assign(G,{player,my,mate,rule,rank,active,has:on,spread,aiming,lock,look,
 
 /* ---------- go ---------- */
 addEventListener('DOMContentLoaded',()=>{
-  try{V.init(canvas);if(S.low)V.quality(true);Sfx.volume(S.vol/100);UI.start();UI.screens();requestAnimationFrame(t=>{last=t;frame(t)})}
+  try{gfx=V.who();const p=S.pic,l=Math.max(least(),p&&p.c===gfx.card&&p.l<5?p.l|0:0);V.init(canvas,l>1);V.quality(l);Sfx.volume(S.vol/100);UI.start();UI.screens();requestAnimationFrame(t=>{last=t;frame(t)})}
   catch(e){console.error(e);G.err=String(e&&e.stack||e);UI.status('3D could not start in this browser. Try Chrome, Edge or Firefox on a computer with graphics acceleration turned on.',true)}
   document.body.classList.add('up');fromLink()});
 })();

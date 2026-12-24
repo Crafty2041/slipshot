@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-v="2">
+<html lang="en" data-v="3">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -65,6 +65,7 @@ kbd{font:700 15px/1 var(--f);background:var(--cream);color:var(--ink);padding:4p
 .panel h3{font:800 21px/1 var(--f);color:var(--mus);margin:32px 0 14px}
 .set{display:grid;grid-template-columns:1fr 64px;gap:4px 12px;margin-bottom:18px;font-weight:600}.set output{text-align:right;font-variant-numeric:tabular-nums}.set input{grid-column:1/-1;width:100%;accent-color:var(--mus);height:22px}.set small{grid-column:1/-1}
 small{font-size:16px;color:var(--dim);font-weight:500;display:block}
+#slow{position:fixed;z-index:25;top:clamp(14px,4vh,32px);right:clamp(14px,3vw,40px);width:min(400px,calc(100vw - 28px));padding:14px 20px 16px;background:var(--ink);border-left:6px solid var(--red)}#slow b{font-weight:800;font-size:23px;line-height:1.15}#slow p{margin-top:4px}#cardN{display:block;margin:-4px 0 0 32px}
 .chk{display:flex;gap:12px;align-items:center;font-weight:600;margin:12px 0}.chk input{width:20px;height:20px;accent-color:var(--mus)}
 #keys{display:grid;grid-template-columns:1fr auto;gap:6px 16px;align-items:center}.key{background:rgba(243,236,223,.1);min-width:124px;padding:7px 12px 8px;font-weight:700}.key:hover{background:rgba(243,236,223,.22)}.key.wait{background:var(--mus);color:var(--ink)}
 .how{display:grid;grid-template-columns:auto 1fr;gap:14px 18px;align-items:baseline}.how p{color:var(--cream)}.how div{display:flex;gap:4px;flex-wrap:wrap}
@@ -177,6 +178,8 @@ small{font-size:16px;color:var(--dim);font-weight:500;display:block}
   </div>
 </main>
 
+<div id="slow" role="status" hidden><b id="slowT"></b><p id="slowS"></p></div>
+
 <section id="pause" hidden><h2 id="pauseT">Paused</h2><p id="pauseS"></p><p id="pauseR"></p><div class="acts"><button class="btn" id="resume">Click to play</button><button class="btn line" data-show="how">How to play</button><button class="btn line" data-show="settings">Settings</button><button class="btn line" id="pauseCopy">Copy link</button><button class="btn line" id="pauseLobby">Back to lobby</button><button class="btn line" id="quit">Leave</button></div><p id="pauseNote" role="status"></p></section>
 <section id="over" hidden><h2 id="overT"></h2><p id="overS"></p><table class="tb" id="overB"></table><p id="overN" role="status"></p><div class="acts" id="overActs"><button class="btn" id="bRe">Rematch</button><button class="btn line" id="overLobby">Back to lobby</button><button class="btn line" id="bQuit">Leave</button></div></section>
 
@@ -188,6 +191,7 @@ small{font-size:16px;color:var(--dim);font-weight:500;display:block}
   <div class="set"><label for="s_vol">Volume</label><output id="o_vol"></output><input id="s_vol" type="range" min="0" max="100" step="1"></div>
   <label class="chk"><input type="checkbox" id="s_full">Go fullscreen when I play</label>
   <label class="chk"><input type="checkbox" id="s_low">Low graphics, for slower computers</label>
+  <small id="cardN"></small>
   <h3>Keys</h3>
   <div id="keys"></div>
   <small id="ctrlNote" hidden style="margin-top:12px">Ctrl and W together close a browser tab. Turn on fullscreen in Chrome or Edge to make Ctrl safe.</small>
@@ -211,6 +215,6 @@ small{font-size:16px;color:var(--dim);font-weight:500;display:block}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha384-CI3ELBVUz9XQO+97x6nwMDPosPR5XvsxW2ua7N1Xeygeh1IxtgqtCkGfQY9WWdHu" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous"></script>
-<script src="js/weapons.js?v=2"></script><script src="js/world.js?v=2"></script><script src="js/move.js?v=2"></script><script src="js/guns.js?v=2"></script><script src="js/people.js?v=2"></script><script src="js/view.js?v=2"></script><script src="js/sfx.js?v=2"></script><script src="js/net.js?v=2"></script><script src="js/match.js?v=2"></script><script src="js/bot.js?v=2"></script><script src="js/game.js?v=2"></script><script src="js/ui.js?v=2"></script>
+<script src="js/weapons.js?v=3"></script><script src="js/world.js?v=3"></script><script src="js/move.js?v=3"></script><script src="js/guns.js?v=3"></script><script src="js/people.js?v=3"></script><script src="js/view.js?v=3"></script><script src="js/sfx.js?v=3"></script><script src="js/net.js?v=3"></script><script src="js/match.js?v=3"></script><script src="js/bot.js?v=3"></script><script src="js/game.js?v=3"></script><script src="js/ui.js?v=3"></script>
 </body>
 </html>

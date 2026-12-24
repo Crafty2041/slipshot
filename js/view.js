@@ -5,7 +5,7 @@ const T=THREE,W=window.World,V3=T.Vector3,Q=T.Quaternion,PI=Math.PI;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,t)=>a+(b-a)*t;
 const lin=c=>new T.Color(c).convertSRGBToLinear();
 const INK='#14232d',MUS='#f4b52c',RED='#e5482d',CREAM='#efe8da';
-let renderer,scene,camera,gunScene,gunCam,sun,low=false,brkMeshes={},screenCtx,screenTex,ribbonTex;
+let renderer,scene,camera,gunScene,gunCam,sun,brkMeshes={},screenCtx,screenTex,ribbonTex;
 
 /* ---------- textures ---------- */
 function cv(w,h,f){const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');f(g,w,h);return c}
@@ -82,9 +82,62 @@ function sky(){
   const c=tex(16,512,(g,w,h)=>{const q=g.createLinearGradient(0,0,0,h);q.addColorStop(0,'#3f86b8');q.addColorStop(.3,'#7fb6d3');q.addColorStop(.47,'#d5e4e2');q.addColorStop(.5,'#f3e6cf');q.addColorStop(1,'#cfd3cb');g.fillStyle=q;g.fillRect(0,0,w,h)});
   const m=new T.Mesh(new T.SphereGeometry(420,32,20),new T.MeshBasicMaterial({map:c,side:T.BackSide,fog:false,depthWrite:false}));m.renderOrder=-10;return m}
 
+/* ---------- how much to draw ----------
+   0 everything, 1 fewer pixels and a smaller shadow map, 2 no shadows, 3 plain light and fewer pixels again, 4 half as many each way */
+let lvl=0;
+const MOST=[8.3e6,4e6,2.1e6,1.1e6,.5e6],PLAIN=`
+varying vec3 vViewPosition;
+#ifndef FLAT_SHADED
+varying vec3 vNormal;
+#endif
+uniform vec3 diffuse,emissive;uniform float opacity;
+#include <common>
+#include <packing>
+#include <color_pars_fragment>
+#include <uv_pars_fragment>
+#include <map_pars_fragment>
+#include <emissivemap_pars_fragment>
+#include <bsdfs>
+#include <fog_pars_fragment>
+#include <lights_pars_begin>
+void main(){
+vec4 diffuseColor=vec4(diffuse,opacity);vec3 totalEmissiveRadiance=emissive;
+#include <map_fragment>
+#include <color_fragment>
+#include <alphatest_fragment>
+#include <normal_fragment_begin>
+#include <emissivemap_fragment>
+vec3 li=vec3(.3,.32,.33);
+#if NUM_HEMI_LIGHTS > 0
+li+=mix(hemisphereLights[0].groundColor,hemisphereLights[0].skyColor,.5*dot(normal,hemisphereLights[0].direction)+.5);
+#endif
+#if NUM_DIR_LIGHTS > 0
+li+=directionalLights[0].color*max(0.,dot(normal,directionalLights[0].direction));
+#endif
+gl_FragColor=vec4(diffuseColor.rgb*li+totalEmissiveRadiance,diffuseColor.a);
+#include <tonemapping_fragment>
+#include <encodings_fragment>
+#include <fog_fragment>
+}
+`;
+T.ShaderLib.standard.fragmentShader='#ifdef PLAIN\n'+PLAIN+'\n#else\n'+T.ShaderLib.standard.fragmentShader+'\n#endif\n';
+const paints=(o,f)=>o.traverse(q=>{if(q.material)(Array.isArray(q.material)?q.material:[q.material]).forEach(f)});
+function plain(m){if(!m.isMeshStandardMaterial)return;const on='PLAIN'in m.defines;if(on===lvl>2)return;if(on)delete m.defines.PLAIN;else m.defines.PLAIN='';m.needsUpdate=true}
+function quality(n){n=clamp(n|0,0,4);if(n===lvl)return;const o=lvl;lvl=n;
+  if((o<1)!==(n<1)){sun.shadow.mapSize.setScalar(n?1536:3072);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}
+  if((o<2)!==(n<2)){sun.castShadow=renderer.shadowMap.enabled=n<2;paints(scene,m=>{m.needsUpdate=true})}
+  if((o<3)!==(n<3)){for(const g of[scene,gunScene,...Object.values(master).map(m=>m.g)])paints(g,plain)}
+  size()}
+/* What draws the picture: the name of the graphics card, and whether the browser does without one, which is ten times slower or worse */
+function who(){let card='',soft=false;
+  try{const g=document.createElement('canvas').getContext('webgl');const e=g.getExtension('WEBGL_debug_renderer_info'),s=String(g.getParameter(e?e.UNMASKED_RENDERER_WEBGL:g.RENDERER)||'');
+    soft=/swiftshader|basic render|llvmpipe|softpipe|software/i.test(s);const m=/^ANGLE \([^,]*, (?:ANGLE Metal Renderer: )?(.+?)(?: \(0x| Direct3D| OpenGL|, |\)$)/.exec(s);card=(m?m[1]:s).slice(0,60);
+    const x=g.getExtension('WEBGL_lose_context');if(x)x.loseContext()}catch(e){}
+  return{card,soft}}
+
 /* ---------- set-up ---------- */
-function init(canvas){
-  renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});renderer.outputEncoding=T.sRGBEncoding;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.92;
+function init(canvas,few){
+  renderer=new T.WebGLRenderer({canvas,antialias:!few,powerPreference:'high-performance'});renderer.outputEncoding=T.sRGBEncoding;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.92;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.autoClear=false;
   scene=new T.Scene();scene.fog=new T.Fog(lin('#cfdedd'),50,230);camera=new T.PerspectiveCamera(75,1,.05,600);camera.rotation.order='YXZ';
   const sk=sky();scene.add(sk);V.sky=sk;
@@ -94,8 +147,9 @@ function init(canvas){
   gunScene=new T.Scene();gunScene.environment=env;gunCam=new T.PerspectiveCamera(58,1,.01,10);
   gunScene.add(new T.HemisphereLight(lin('#eaf4fa'),lin('#8c8272'),.7));const gl=new T.DirectionalLight(lin('#ffe9c6'),2);gl.position.set(-1.5,3,1.5);gunScene.add(gl);V.gunSun=gl;
   arena();fx();guns();V.scene=scene;V.camera=camera;V.gunCam=gunCam;V.renderer=renderer;size();addEventListener('resize',size)}
-function size(){const w=innerWidth,h=innerHeight;renderer.setPixelRatio(low?Math.min(devicePixelRatio,1)*.8:Math.min(devicePixelRatio,2));renderer.setSize(w,h,false);camera.aspect=gunCam.aspect=w/h;camera.updateProjectionMatrix();gunCam.updateProjectionMatrix()}
-function quality(l){low=l;renderer.shadowMap.enabled=!l;sun.castShadow=!l;scene.traverse(o=>{if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true)});size()}
+function size(){const w=innerWidth,h=innerHeight;const d=devicePixelRatio||1,one=Math.min(d,1);
+  renderer.setPixelRatio(Math.min([Math.min(d,2),Math.min(d*.85,1.1),.8*one,.7*one,.5*one][lvl],Math.sqrt(MOST[lvl]/Math.max(1,w*h))));renderer.setSize(w,h,false);camera.aspect=gunCam.aspect=w/h;camera.updateProjectionMatrix();gunCam.updateProjectionMatrix()}
+
 
 /* ---------- other players ---------- */
 const UP=.285,FO=.255,TH=.44,SH=.40,TOR=.95;
@@ -140,7 +194,7 @@ function fighter(kind){kind=OUTFIT[kind]?kind:'them';let o=spare[kind].pop();
     const p=Array.from({length:9},()=>new V3()),rope=gear.rope.clone();scene.add(g,rope); // p: head, neck, hips, then hip, knee, ankle of each leg
     o={kind,g,J,hold:of('hold'),wm,fl:of('flash'),shield:of('shield'),rope,mz:new V3(),pt:p,leg:[1,-1].map(d=>[J['thigh'+d],J['shin'+d],J['foot'+d]]),
       caps:[[p[0],p[0],.145,1],[p[1],p[2],.215,0],[p[3],p[4],.105,0],[p[4],p[5],.085,0],[p[6],p[7],.105,0],[p[7],p[8],.085,0]]}}
-  o.g.visible=true;o.g.position.set(0,-60,0); // under the floor until the first pose
+  paints(o.g,plain);o.g.visible=true;o.g.position.set(0,-60,0); // under the floor until the first pose
   return Object.assign(o,{ph:0,low:0,sl:0,air:0,flash:0,yaw:0,rec:0,rel:0,hb:[],muzzle:null})}
 function free(o){const p=o&&spare[o.kind];if(!p||p.includes(o))return;o.g.visible=o.rope.visible=o.fl.visible=o.shield.visible=false;o.hb=[];p.push(o)}
 const at=(out,j,x,y,z)=>out.set(x,y,z).applyMatrix4(j.matrixWorld);
@@ -246,7 +300,7 @@ function trail(a,b,who){const t=trails[ti];ti=(ti+1)%trails.length;t.a=a.clone()
 function boom(x,y,z){const m=new T.Mesh(new T.IcosahedronGeometry(1,2),new T.MeshBasicMaterial({color:lin('#ffcf70'),transparent:true,depthWrite:false,blending:T.AdditiveBlending})),r=new T.Mesh(new T.TorusGeometry(1,.05,6,40),new T.MeshBasicMaterial({color:lin(CREAM),transparent:true,depthWrite:false}));r.rotation.x=PI/2;m.position.set(x,y,z);r.position.set(x,y,z);scene.add(m,r);booms.push({m,r,t:0});
   for(let i=0;i<34;i++)bit(x,y,z,R()*18,Math.random()*10,R()*18,.05+Math.random()*.12,i%3?SP:CM.ink,.5+Math.random()*.7);flashL.position.set(x,y+.5,z);flashL.intensity=14}
 const nadeGeo=new T.IcosahedronGeometry(.11,1);
-function nade(id){const m=new T.Mesh(nadeGeo,new T.MeshStandardMaterial({color:lin(MUS),emissive:lin('#b34a10'),roughness:.4}));m.castShadow=true;scene.add(m);nades.push(m);return m}
+function nade(id){const m=new T.Mesh(nadeGeo,new T.MeshStandardMaterial({color:lin(MUS),emissive:lin('#b34a10'),roughness:.4}));m.castShadow=true;plain(m.material);scene.add(m);nades.push(m);return m}
 function drop(m){scene.remove(m);m.material.dispose();const i=nades.indexOf(m);if(i>=0)nades.splice(i,1)}
 const E=new T.Euler(),bm=new T.Matrix4(),bs=new V3();
 function fxFrame(dt,t){
@@ -261,5 +315,5 @@ function render(gun){withGun=gun;V.sky.position.copy(camera.position);renderer.c
 function warm(){ // draw everything once, also what is hidden or out of view, so its shaders, textures and shapes are ready before anybody comes round a corner
   const hid=[],cul=[];scene.traverse(o=>{if(!o.visible){hid.push(o);o.visible=true}if(o.frustumCulled){cul.push(o);o.frustumCulled=false}});
   renderer.render(scene,camera);for(const o of hid)o.visible=false;for(const o of cul)o.frustumCulled=true;render(withGun)} // the real picture goes over it at once, so nobody sees this one
-const V=window.View={init,size,quality,board,setBroken,refresh,fighter,free,warm,pose,hitBody,gunFrame,kick,muzzleWorld,rope,impact,blood,shatter,burst,trail,boom,nade,drop,fxFrame,clearFx,render,lin};
+const V=window.View={init,size,quality,who,get level(){return lvl},board,setBroken,refresh,fighter,free,warm,pose,hitBody,gunFrame,kick,muzzleWorld,rope,impact,blood,shatter,burst,trail,boom,nade,drop,fxFrame,clearFx,render,lin};
 })();
